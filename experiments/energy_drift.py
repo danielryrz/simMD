@@ -17,9 +17,21 @@ from minimd.energy import total_energy
 
 print("Running energy drift experiment...")
 
+
+# Standard benchmark parameters for a bulk LJ liquid, from Allen & Tildesley (Computer Simulation of Liquids, 2nd edition, 2017):
+# Representing the triple point of liquid argon, which is at reduced density 0.8442 and reduced temperature 0.722 (in LJ units).
 density = 0.8442
-temperature = 0.728
-cutoff = 2.5
+temperature = 0.722
+
+# cutoff distance [sigma units]: 
+# 1. computing pair interactions for every particle scales poorly with N, and with r**-6 and r**-12 potentials, the forces are dominated by the nearest neighbors, so we can ignore far away particles.
+# 2. the minimum image convention requires that the cutoff be less than half the box length, which is 6**(1/3) / density**(1/3) / 2 = 2.5 sigma for this system. 
+# 3. cutoff = 2.5 sigma is the standard LJ cutoff in the literature (Allen & Tildesley, Frenkel & Smit)
+cutoff = 2.5 # [sigma units]
+
+if cutoff > 6**(1/3) / density**(1/3) / 2:
+    raise ValueError("cutoff must be <= box / 2 for the minimum image convention")
+
 
 positions, box = fcc_lattice(n_cells=6, density=density)
 masses = np.ones(len(positions))
