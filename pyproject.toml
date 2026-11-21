@@ -7,6 +7,19 @@ name = "minimd"
 version = "0.1.0"
 description = "A minimal molecular dynamics engine written in Python"
 requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+experiments = ["matplotlib"]
+dev = ["pytest", "matplotlib"]
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: 864-particle NVE runs (deselect with -m \"not slow\")",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
