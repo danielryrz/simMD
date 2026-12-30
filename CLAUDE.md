@@ -12,12 +12,13 @@ simMD is a small molecular dynamics engine in Python. The importable package is 
 pip install -e ".[dev]"          # editable install + numpy, pytest, matplotlib
 # extras: [test] = pytest, [experiments] = matplotlib, [dev] = both
 
-pytest                           # run all tests (~25 s, mostly the 864-particle NVE runs)
-pytest -m "not slow"             # skip the 864-particle runs (<1 s)
+pytest                           # run all tests (~40 s, mostly the 864/256-particle MD runs)
+pytest -m "not slow"             # skip the MD runs (~1 s)
 pytest tests/test_forces.py      # one file
 pytest tests/test_integrator.py::test_euler_integrator_constant_force   # one test
 
-python experiments/energy_drift.py   # Euler vs. Velocity Verlet energy drift plot
+python experiments/energy_drift.py     # Euler vs. Velocity Verlet energy drift plot
+python experiments/validate_liquid.py  # NVT vs NIST U and P, triple-point g(r); figures -> experiments/figures/ (a few min)
 ```
 
 Tests and experiments import `minimd`, so they only work after the editable install (or with `PYTHONPATH=src`).
@@ -30,6 +31,8 @@ The data flow is: `ParticleSystem` holds state, a force function computes forces
 - **Force functions** (`forces.lennard_jones_forces`): `positions -> forces (N,3)`. Any callable with this signature can be passed as `force_fn` to `Simulation`. LJ functions take optional `box` (cubic periodic side length, minimum image) and `cutoff`. Bind them with `functools.partial(lennard_jones_forces, box=L, cutoff=2.5)`. Both default to `None`, which means the old behavior: no PBC and all pairs.
 - **Potential energy** (`potential_energy.lennard_jones_potential`) is separate from forces. If you change the LJ parameters or form, keep the two consistent. `energy.total_energy(system, **lj_params)` adds KE and LJ PE. Pass it the same `box`/`cutoff` as the forces, or the energy won't match the dynamics. With a cutoff, the potential is truncated and shifted by default (`shift=True`), so it stays continuous at rc and energy is conserved.
 - **Integrator protocol**: every integrator has `step(system, forces, dt, force_fn) -> forces`. It takes the current forces and returns the forces at the new positions, so `Simulation.run` can pass them into the next step without computing forces twice. `VelocityVerletIntegrator` needs `force_fn`. `EulerIntegrator` treats `force_fn` as optional: without it, it returns the input forces, which is only valid for a single standalone step. New integrators must follow this signature.
+- **Thermostats** (`thermostats.py`) follow the same integrator protocol, so they plug into `Simulation`. `BerendsenThermostat(integrator, temperature, tau)` wraps any integrator and rescales velocities after each step. Use it for equilibration only, because it does not give canonical fluctuations. `NoseHooverIntegrator(temperature, tau)` is velocity Verlet plus a single NH thermostat (Trotter split, Q = g·T0·tau², g = 3N−3). It stores `xi`/`eta`, so use one instance per trajectory. Its conserved quantity is `total_energy(...) + nh.extended_energy_term(system)`.
+- **Observables** (`observables.py`): `radial_distribution(positions or (F,N,3) frames, box)`, `pressure(system, box, cutoff=...)` = ρT + W/3V using `forces.lennard_jones_virial` (shares `_lj_force_over_r` with the forces), `lj_tail_corrections(density, rc)`, and `truncation_shift_energy` (shifted → plain truncated energy) for comparing with literature that uses truncation + LRC.
 - **`Simulation.run(steps, dt)`** computes the initial forces again on every call. Experiments call `run(k, dt)` in a loop so they can sample energy every k steps.
 
 Notes:
