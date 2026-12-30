@@ -4,7 +4,8 @@ simMDis a small molecular dynamics engine written in Python, built with a focus 
 The first step is to compare energy conservation using Euler Integrator and Verlet Integrator on FCC structure. 
 
 The main aim is to provide estimates of the LJ potentials, based on the FCC geometry. 
-A good overview of the FCC structyre is: https://youtu.be/GSPVC34ijIA?si=IDZJOBnrGUcHUmJt .
+A good video of [Face Centered Cubic Crystal Structure](https://youtu.be/GSPVC34ijIA?si=IDZJOBnrGUcHUmJt).
+
 ## Validation
 `python experiments/validate_liquid.py` runs NVT MD (Berendsen equilibration, then Nosé–Hoover production) and compares it with the
 [NIST SRSW Lennard-Jones benchmark](https://mmlapps.nist.gov/srs/LJ_PURE/mc.htm) (NVT MC, N = 500, T* = 0.85, rc = 3σ, truncated + long-range corrections).
