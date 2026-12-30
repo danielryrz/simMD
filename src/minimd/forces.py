@@ -46,6 +46,28 @@ def interacting_pairs(positions, box=None, cutoff=None):
     return i[keep], j[keep], r_ij[keep], r2[keep]
 
 
+def _lj_force_over_r(r2, epsilon, sigma):
+    """|F(r)| / r for LJ pairs with squared distance r2, so the force on j is coef * r_ij."""
+    inv_r6 = (sigma**2 / r2) ** 3
+    return 24.0 * epsilon * (2.0 * inv_r6**2 - inv_r6) / r2
+
+
+def lennard_jones_virial(positions, epsilon=1.0, sigma=1.0, box=None, cutoff=None):
+    """
+    Pair virial W = sum over pairs i<j of r_ij . F_ij, where F_ij is the force
+    on j from i. For LJ this is sum of r * F(r) = sum of 24 eps [2 (s/r)^12 - (s/r)^6].
+
+    Used for the pressure: P = rho * T + W / (3 V). It needs the same `box` and
+    `cutoff` as the forces. The energy shift at the cutoff does not change it.
+    The impulsive contribution of the force jump at rc is not included.
+
+    :return W : float
+    """
+    positions = np.asarray(positions, dtype=float)
+    _, _, _, r2 = interacting_pairs(positions, box, cutoff)
+    return float(np.sum(_lj_force_over_r(r2, epsilon, sigma) * r2))
+
+
 def lennard_jones_forces(positions, epsilon=1.0, sigma=1.0, box=None, cutoff=None):
     """
     Compute Lennard-Jones forces for all particle pairs.
@@ -78,12 +100,7 @@ def lennard_jones_forces(positions, epsilon=1.0, sigma=1.0, box=None, cutoff=Non
     n = positions.shape[0]
     i, j, r_ij, r2 = interacting_pairs(positions, box, cutoff)
 
-    inv_r6 = (sigma**2 / r2) ** 3
-    inv_r12 = inv_r6**2
-
-    # |F| / r, so that the force on j is coef * r_ij
-    coef = 24.0 * epsilon * (2.0 * inv_r12 - inv_r6) / r2
-    force_vec = coef[:, np.newaxis] * r_ij
+    force_vec = _lj_force_over_r(r2, epsilon, sigma)[:, np.newaxis] * r_ij
 
     forces = np.zeros_like(positions)
     for k in range(3):

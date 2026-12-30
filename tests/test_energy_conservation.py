@@ -10,6 +10,7 @@ Interactions use the truncated-and-shifted LJ potential with rc = 2.5 sigma
 (the standard choice, and < L/2 as minimum image requires). The shift keeps
 the potential continuous at rc, so energy is conserved apart from integration error.
 """
+import copy
 import functools
 
 import numpy as np
@@ -21,6 +22,7 @@ from minimd.initialization import fcc_lattice, maxwell_boltzmann_velocities
 from minimd.integrators import EulerIntegrator, VelocityVerletIntegrator
 from minimd.simulation import Simulation
 from minimd.system import ParticleSystem
+from minimd.thermostats import BerendsenThermostat
 
 DENSITY = 0.8442
 TEMPERATURE = 0.728
@@ -72,6 +74,34 @@ def test_velocity_verlet_conserves_energy_864_particles(verlet_run):
 
     # total momentum stays zero (PBC + pairwise forces)
     assert np.allclose((system.masses[:, None] * system.velocities).sum(axis=0), 0.0, atol=1e-10)
+
+
+@pytest.mark.slow
+def test_velocity_verlet_energy_fluctuation_scales_as_dt_squared():
+    """
+    Velocity Verlet is second order, so the RMS fluctuation of the total energy
+    should drop by ~4 when dt is halved. A 256-particle liquid is equilibrated
+    once at T = 0.8, then run for the same NVE time with dt and dt/2 from the same state.
+    """
+    positions, box = fcc_lattice(n_cells=4, density=DENSITY)
+    masses = np.ones(len(positions))
+    system = ParticleSystem(positions, maxwell_boltzmann_velocities(masses, 0.8, rng=42), masses)
+    lj = dict(box=box, cutoff=CUTOFF)
+    force_fn = functools.partial(lennard_jones_forces, **lj)
+    Simulation(system, BerendsenThermostat(VelocityVerletIntegrator(), 0.8, tau=0.1), force_fn).run(600, DT)
+
+    def rms_energy_fluctuation(dt, total_time=1.6, sample_time=0.04):
+        run = copy.deepcopy(system)
+        sim = Simulation(run, VelocityVerletIntegrator(), force_fn)
+        every = round(sample_time / dt)
+        energies = [total_energy(run, **lj)]
+        for _ in range(round(total_time / sample_time)):
+            sim.run(every, dt)
+            energies.append(total_energy(run, **lj))
+        return np.std(energies)
+
+    ratio = rms_energy_fluctuation(0.008) / rms_energy_fluctuation(0.004)
+    assert 3.0 < ratio < 5.0
 
 
 @pytest.mark.slow
